@@ -446,6 +446,7 @@ function textoCot(q) {
   return L.join('\n');
 }
 async function copiar(txt) {
+  if (window.AndroidApp) { AndroidApp.copy(txt); return toast('Texto copiado. Pégalo en WhatsApp o correo.'); }
   try { await navigator.clipboard.writeText(txt); toast('Texto copiado. Pégalo en WhatsApp o correo.'); }
   catch (e) { sheet('Copia el texto', `<textarea id="txt-copia" readonly style="min-height:260px">${esc(txt)}</textarea><p class="calc">Mantén presionado el texto y elige Copiar.</p>`); const t = $('#txt-copia'); t.focus(); t.select(); }
 }
@@ -510,6 +511,11 @@ async function guardarArchivo(nombre, data, mime) {
     return;
   }
   const blob = data instanceof Blob ? data : new Blob([data], { type: mime });
+  if (window.AndroidApp) {
+    const fr = new FileReader();
+    fr.onload = () => AndroidApp.saveFile(nombre, mime, String(fr.result).split(',')[1] || '');
+    return fr.readAsDataURL(blob);
+  }
   try { const f = new File([blob], nombre, { type: mime }); if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: nombre }); return; } }
   catch (e) { if (e && e.name === 'AbortError') return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
@@ -598,6 +604,8 @@ document.addEventListener('change', e => {
   fr.readAsText(t.files[0]);
 });
 
+// Botón Atrás del teléfono (app Android): cierra la hoja o vuelve a la lista; false = salir de la app.
+window.appBack = () => { if ($('.shade')) { cerrar(); return true; } if (ui.view !== 'lista') { ui.view = 'lista'; ui.cur = null; render(); return true; } return false; };
 loadLocal(); render(); initCloud();
 })();
 </script>
