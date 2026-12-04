@@ -118,6 +118,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100% }
 .sheet-h h2 { margin: 0; font-size: 1.375rem; font-weight: 400; color: var(--ink) }
 .sheet .card { background: var(--surface-2) }
 .sheet .acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end } .sheet .acts .btn { flex: 1 }
+.logo-prev { max-height: 110px; max-width: 100%; align-self: flex-start; border-radius: 8px; background: #fff; padding: 8px }
 .calc { font-size: .875rem; color: var(--muted); margin: 0 } .calc b { color: var(--ink); font-weight: 500 }
 .toast { position: fixed; z-index: 30; left: var(--gl); right: var(--gr); margin: 0 auto; max-width: 420px; bottom: calc(100px + var(--sab)); background: var(--inv); color: var(--on-inv); padding: 14px 16px; border-radius: 4px; font-size: .875rem; box-shadow: var(--e3) }
 @media (prefers-reduced-motion: no-preference) { .sheet { animation: up .3s cubic-bezier(.05, .7, .1, 1) } @keyframes up { from { transform: translateY(100px) } } }
@@ -370,6 +371,10 @@ function vAjustes() {
   return `<h2>Tu negocio</h2><section class="blk">
     ${t('negocio', 'Nombre del negocio', 'Aparece en el encabezado del PDF')}${t('responsable', 'Responsable', 'Quien firma la cotización')}
     <div class="row2">${t('tel', 'Teléfono', '', 'tel')}${t('correo', 'Correo', '', 'email')}</div>${t('direccion', 'Dirección o RFC')}</section>
+  <h2>Logotipo</h2><section class="blk"><span class="calc">Aparece al centro de cada hoja del PDF, en tono tenue, como marca de agua.</span>
+    ${c.logo ? `<img class="logo-prev" src="${esc(c.logo)}" alt="Tu logotipo">` : ''}
+    <div class="row2"><button type="button" class="btn" data-act="logo-elegir">${c.logo ? 'Cambiar logotipo' : 'Elegir logotipo'}</button>${c.logo ? `<button type="button" class="btn bad" data-act="logo-quitar">Quitar</button>` : ''}</div>
+    <input type="file" id="logo-file" accept="image/*" hidden></section>
   <h2>Valores para cotizaciones nuevas</h2><section class="blk">
     <div class="row2">${t('simbolo', 'Símbolo de moneda')}${t('iva', 'IVA %', '', 'text', 'decimal')}</div>
     <div class="row2">${t('ind', 'Indirectos %', '', 'text', 'decimal')}${t('util', 'Utilidad %', '', 'text', 'decimal')}</div>
@@ -498,7 +503,9 @@ function pdfCot(q) {
   }
   if (cfg.responsable) { y += 16; if (y > FIN + 6) { d.addPage(); y = 34; } d.setDrawColor(90); d.setLineWidth(0.2); d.line(M, y, M + 62, y); set(9.5); d.text(lat(cfg.responsable), M, y + 4.6); }
   const pp = d.getNumberOfPages();
-  for (let i = 1; i <= pp; i++) { d.setPage(i); set(8, 'normal', 130); d.text(lat(`${q.folio}  ·  Página ${i} de ${pp}`), R, 272, { align: 'right' }); }
+  const lr = cfg.logoR || 1, lw = lr >= 1 ? 120 : 120 * lr, lh = lr >= 1 ? 120 / lr : 120;
+  for (let i = 1; i <= pp; i++) { d.setPage(i);
+    if (cfg.logo) try { d.setGState(new d.GState({ opacity: .09 })); d.addImage(cfg.logo, /^data:image\/jpeg/.test(cfg.logo) ? 'JPEG' : 'PNG', (W - lw) / 2, (279.4 - lh) / 2, lw, lh, 'logo', 'FAST'); d.setGState(new d.GState({ opacity: 1 })); } catch (e) {} set(8, 'normal', 130); d.text(lat(`${q.folio}  ·  Página ${i} de ${pp}`), R, 272, { align: 'right' }); }
   return d.output('blob');
 }
 async function guardarArchivo(nombre, data, mime) {
@@ -568,7 +575,9 @@ const A = {
     const id = ui.cur; delete S.cots[id]; if (S.synced['cot-' + id] !== undefined) S.dels.push('cot-' + id); delete S.synced['cot-' + id];
     saveLocal(); if (col) { setSync('saving'); flush(); } ui.cur = null; ui.view = 'lista'; render(); toast('Cotización eliminada'); }),
   respaldo: () => guardarArchivo(`respaldo-cotizador-${hoy()}.json`, JSON.stringify({ app: 'cotizador-obra', v: 1, cfg: S.cfg, cat: S.cat, cots: S.cots }, null, 1), 'application/json'),
-  restaurar: () => $('#archivo').click()
+  restaurar: () => $('#archivo').click(),
+  'logo-elegir': () => $('#logo-file').click(),
+  'logo-quitar': () => { S.cfg.logo = ''; touch('config'); render(); toast('Logotipo quitado'); }
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && A[b.dataset.act]) A[b.dataset.act](b, e); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('.shade')) cerrar(); });
@@ -587,7 +596,9 @@ document.addEventListener('input', e => {
   else if (t.id === 'ln-cant' || t.id === 'ln-precio') calcLinea();
 });
 document.addEventListener('change', e => {
-  const t = e.target; if (t.id !== 'archivo' || !t.files[0]) return;
+  const t = e.target;
+  if (t.id === 'logo-file' && t.files[0]) return leerLogo(t.files[0]);
+  if (t.id !== 'archivo' || !t.files[0]) return;
   const fr = new FileReader();
   fr.onload = () => {
     let d; try { d = JSON.parse(fr.result); } catch (x) {}
@@ -605,6 +616,25 @@ document.addEventListener('change', e => {
 
 // Botón Atrás del teléfono (app Android): cierra la hoja o vuelve a la lista; false = salir de la app.
 window.appBack = () => { if ($('.shade')) { cerrar(); return true; } if (ui.view !== 'lista') { ui.view = 'lista'; ui.cur = null; render(); return true; } return false; };
+// Reduce el logotipo a un tamaño que cabe en el guardado y lo deja listo para el PDF.
+function leerLogo(file) {
+  const fr = new FileReader();
+  fr.onerror = () => toast('No se pudo leer la imagen.');
+  fr.onload = () => {
+    const img = new Image();
+    img.onerror = () => toast('Ese archivo no es una imagen que se pueda usar. Prueba con PNG o JPG.');
+    img.onload = () => {
+      const k = Math.min(1, 600 / Math.max(img.width, img.height)), w = Math.max(1, Math.round(img.width * k)), h = Math.max(1, Math.round(img.height * k));
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d');
+      g.drawImage(img, 0, 0, w, h); let url = cv.toDataURL('image/png');
+      if (url.length > 180000) { g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); url = cv.toDataURL('image/jpeg', .82); }
+      if (url.length > 180000) return toast('La imagen es muy pesada. Prueba con una más sencilla.');
+      S.cfg.logo = url; S.cfg.logoR = w / h; touch('config'); render(); toast('Logotipo guardado. Saldrá en tus PDF.');
+    };
+    img.src = fr.result;
+  };
+  fr.readAsDataURL(file);
+}
 loadLocal(); render(); initCloud();
 })();
 </script>
