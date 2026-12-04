@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg">#F9F9FF</color>
-    <color name="nav">#EDEDF4</color>
-    <color name="icon_bg">#415F91</color>
+    <color name="bg">#F6F7FA</color>
+    <color name="nav">#ECEFF5</color>
+    <color name="icon_bg">#13284C</color>
     <bool name="light_bars">true</bool>
     <style name="App" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>
@@ -10,6 +10,6 @@
         <item name="android:navigationBarColor">@color/nav</item>
         <item name="android:windowLightStatusBar">@bool/light_bars</item>
         <item name="android:windowLightNavigationBar">@bool/light_bars</item>
-        <item name="android:colorAccent">#415F91</item>
+        <item name="android:colorAccent">#13284C</item>
     </style>
 </resources>
